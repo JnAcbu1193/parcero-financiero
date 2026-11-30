@@ -390,7 +390,7 @@ with gr.Blocks(title="Parcero Financiero") as demo:
         with gr.Column(scale=6):
             gr.HTML(estilos.HERO_HTML)
         with gr.Column(scale=5, elem_id="pf-login-card"):
-            gr.HTML('<div class="pf-card-title">Bienvenido</div>'
+            gr.HTML('<div class="pf-card-title">¡Hola, parcero! 👋</div>'
                     '<div class="pf-card-sub">Entra a tu cuenta para ver tus finanzas desde cualquier dispositivo.</div>')
             with gr.Tabs():
                 with gr.Tab("Entrar"):
@@ -432,7 +432,7 @@ with gr.Blocks(title="Parcero Financiero") as demo:
                     with gr.Column(scale=2):
                         imagen = gr.Image(label="Foto del recibo (opcional)", type="filepath",
                                           sources=["upload", "webcam", "clipboard"], height=236)
-                btn_analizar = gr.Button("Analizar con IA", variant="primary", size="lg")
+                btn_analizar = gr.Button("✨ Analizar con IA", variant="primary", size="lg")
                 info = gr.Markdown()
                 with gr.Column(visible=False) as bloque_revision:  # se muestra después de analizar
                     pendientes_c = gr.Dataframe(
@@ -467,7 +467,7 @@ with gr.Blocks(title="Parcero Financiero") as demo:
                 seccion("Consejos personalizados",
                         "El Parcero analiza tus gastos e ingresos del mes seleccionado en Resumen "
                         "y te propone cómo ahorrar, con un reto para esta semana.")
-                btn_consejos = gr.Button("Generar consejos", variant="primary")
+                btn_consejos = gr.Button("🎯 Generar consejos", variant="primary")
                 salida_consejos = gr.Markdown(elem_classes="pf-output")
 
             with gr.Tab("¿Lo compro?"):
@@ -482,7 +482,7 @@ with gr.Blocks(title="Parcero Financiero") as demo:
                     horas = gr.Number(label="Horas de trabajo por semana (opcional)", precision=0, minimum=0)
                 motivo = gr.Textbox(label="¿Por qué lo quieres? (opcional)",
                                     placeholder="Ej: los míos están rotos / los vi en Instagram")
-                btn_compra = gr.Button("Evaluar compra", variant="primary")
+                btn_compra = gr.Button("🤔 Evaluar compra", variant="primary")
                 salida_compra = gr.Markdown(elem_classes="pf-output")
 
     gr.HTML(estilos.PIE_HTML)

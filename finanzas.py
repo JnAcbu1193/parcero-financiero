@@ -75,9 +75,21 @@ def _pill(clase: str, icono: str, texto: str) -> str:
     return f'<span class="pf-pill {clase}">{icono} {texto}</span>'
 
 
+_KPI_ESTILO = {"Ingresos": ("ingresos", "💰"), "Gastos": ("gastos", "💸"),
+               "Balance": ("balance", "⚖️"), "Tasa de ahorro": ("ahorro", "🐷")}
+
+
 def _kpi(etiqueta: str, valor: str, sub: str) -> str:
-    return (f'<div class="pf-kpi"><div class="pf-kpi-label">{etiqueta}</div>'
+    clase, emoji = _KPI_ESTILO.get(etiqueta, ("", "•"))
+    return (f'<div class="pf-kpi {clase}"><div class="pf-kpi-top"><span class="pf-kpi-label">{etiqueta}</span>'
+            f'<span class="pf-kpi-emoji" aria-hidden="true">{emoji}</span></div>'
             f'<div class="pf-kpi-value">{valor}</div><div class="pf-kpi-sub">{sub}</div></div>')
+
+
+def _animo(emoji: str, titulo: str, texto: str) -> str:
+    """Mensaje corto del Parcero que celebra o anima según cómo va el mes."""
+    return (f'<div class="pf-animo"><span class="pf-animo-emoji" aria-hidden="true">{emoji}</span>'
+            f'<div><b>{titulo}</b><span>{texto}</span></div></div>')
 
 
 def tarjetas(gastos: pd.DataFrame, ingresos: pd.DataFrame, presupuesto: float) -> str:
@@ -85,7 +97,8 @@ def tarjetas(gastos: pd.DataFrame, ingresos: pd.DataFrame, presupuesto: float) -
     total_g = int(gastos["monto"].sum()) if not gastos.empty else 0
     total_i = int(ingresos["monto"].sum()) if not ingresos.empty else 0
     if not total_g and not total_i:
-        return ('<div class="pf-panel pf-empty"><b>Aún no hay movimientos este mes</b>'
+        return ('<div class="pf-panel pf-empty"><span class="pf-empty-emoji">🌱</span>'
+                '<b>Aún no hay movimientos este mes</b>'
                 '<span>Registra tus gastos o ingresos en la pestaña <b style="display:inline">Registrar</b> '
                 'y aquí verás tu resumen.</span></div>')
 
@@ -95,12 +108,20 @@ def tarjetas(gastos: pd.DataFrame, ingresos: pd.DataFrame, presupuesto: float) -
         ahorro = balance / total_i
         if ahorro >= 0.2:
             estado = _pill("pf-good", "✓", "Excelente")
+            animo = _animo("🏆", "¡Qué nivel, parcero!",
+                           f"Estás ahorrando el {ahorro:.0%} de lo que te entra. Sigue así y la meta se cumple sola.")
         elif ahorro >= 0.1:
             estado = _pill("pf-good", "✓", "Saludable")
+            animo = _animo("💪", "Vas bien encaminado",
+                           "Ya ahorras más del 10 %. Un empujoncito más y llegas al 20 %.")
         elif ahorro >= 0:
             estado = _pill("pf-warn", "!", "Por debajo del 10 %")
+            animo = _animo("🎯", "Te falta poquito",
+                           "Recorta un gasto pequeño esta semana y súbele al ahorro. Pídele un reto en Consejos.")
         else:
             estado = _pill("pf-crit", "✕", "Gastas más de lo que entra")
+            animo = _animo("🚨", "Ojo, la plata se está escapando",
+                           "Este mes sale más de lo que entra. Revisa dónde más gastas y pide consejos al Parcero.")
         kpis = [
             _kpi("Ingresos", pesos(total_i), f"{n_i} registro{'s' * (n_i != 1)}"),
             _kpi("Gastos", pesos(total_g), f"{n_g} registro{'s' * (n_g != 1)}"),
@@ -114,7 +135,9 @@ def tarjetas(gastos: pd.DataFrame, ingresos: pd.DataFrame, presupuesto: float) -
             _kpi("Balance", "—", "Registra tus ingresos para verlo"),
             _kpi("Tasa de ahorro", "—", _pill("pf-neutral", "i", "Falta registrar ingresos")),
         ]
-    html = f'<div class="pf-kpis">{"".join(kpis)}</div>'
+        animo = _animo("👋", "¡Ya vas arrancando!",
+                       "Registra también tus ingresos para ver tu balance y cuánto estás ahorrando.")
+    html = animo + f'<div class="pf-kpis">{"".join(kpis)}</div>'
 
     if presupuesto and presupuesto > 0:
         uso = total_g / presupuesto
@@ -141,17 +164,18 @@ def tarjetas(gastos: pd.DataFrame, ingresos: pd.DataFrame, presupuesto: float) -
 
 
 def _estilo_grafica(fig, titulo: str):
-    from estilos import FUENTE, TINTA, TINTA_3
+    from estilos import FUENTE, SUPERFICIE_2, TINTA, TINTA_3
 
     fig.update_layout(
         title=dict(text=titulo, x=0, xanchor="left", font=dict(size=15, color=TINTA, family=FUENTE)),
         font=dict(family=FUENTE, size=12.5, color=TINTA_3),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
         margin=dict(l=8, r=16, t=48, b=8), height=340, showlegend=False, bargap=0.35,
-        hoverlabel=dict(bgcolor="#ffffff", bordercolor="#e2e8f0", font=dict(family=FUENTE, color=TINTA, size=13)),
+        hoverlabel=dict(bgcolor=SUPERFICIE_2, bordercolor="#3a4366", font=dict(family=FUENTE, color=TINTA, size=13)),
     )
-    fig.update_xaxes(showline=False, zeroline=False, gridcolor="#e7e7e7", title=None, tickfont=dict(color=TINTA_3))
-    fig.update_yaxes(showline=False, zeroline=False, gridcolor="#e7e7e7", title=None, tickfont=dict(color=TINTA_3))
+    grid = "rgba(255,255,255,0.07)"
+    fig.update_xaxes(showline=False, zeroline=False, gridcolor=grid, title=None, tickfont=dict(color=TINTA_3))
+    fig.update_yaxes(showline=False, zeroline=False, gridcolor=grid, title=None, tickfont=dict(color=TINTA_3))
     return fig
 
 
