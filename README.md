@@ -47,7 +47,8 @@ Navegador ──► Gradio (app.py) ──► ia.py ──► Cadena de respaldo
 | `app.py` | Interfaz (pestañas, botones, eventos) |
 | `ia.py` | Llamadas a los modelos y cadena de respaldo |
 | `prompts.py` | Instrucciones y personalidad del Parcero |
-| `finanzas.py` | Cálculos, gráficas y exportación |
+| `finanzas.py` | Cálculos, indicadores, gráficas y exportación |
+| `estilos.py` | Identidad visual: tema, colores, tipografía y CSS |
 | `db.py` | Cuentas de usuario y gastos en Supabase |
 | `supabase_schema.sql` | Tablas y reglas de seguridad de la base de datos |
 | `supabase_ingresos.sql` | Solo la tabla de ingresos (para proyectos creados antes de esa función) |

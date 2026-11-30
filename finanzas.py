@@ -15,13 +15,6 @@ NOMBRES = {"fecha": "Fecha", "descripcion": "Descripción", "categoria": "Catego
 MESES = ["", "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre"]
 
-COLORES = {
-    "Comida": "#2a9d8f", "Domicilios": "#e76f51", "Transporte": "#457b9d",
-    "Servicios": "#8d99ae", "Educación": "#6a4c93", "Salud": "#e9c46a",
-    "Ocio": "#f4a261", "Compras": "#d62828", "Otros": "#adb5bd",
-}
-
-
 def pesos(valor: float) -> str:
     """18500 -> '$18.500' (formato colombiano). Negativos: '-$18.500'."""
     signo = "-" if valor < 0 else ""
@@ -78,74 +71,124 @@ def del_mes(movimientos: list[dict], mes: str) -> pd.DataFrame:
     return a_tabla([m for m in movimientos if m["fecha"].startswith(mes)])
 
 
+def _pill(clase: str, icono: str, texto: str) -> str:
+    return f'<span class="pf-pill {clase}">{icono} {texto}</span>'
+
+
+def _kpi(etiqueta: str, valor: str, sub: str) -> str:
+    return (f'<div class="pf-kpi"><div class="pf-kpi-label">{etiqueta}</div>'
+            f'<div class="pf-kpi-value">{valor}</div><div class="pf-kpi-sub">{sub}</div></div>')
+
+
 def tarjetas(gastos: pd.DataFrame, ingresos: pd.DataFrame, presupuesto: float) -> str:
-    """Resumen en Markdown: ingresos, gastos, balance, ahorro y presupuesto."""
+    """Indicadores del mes en HTML: ingresos, gastos, balance, ahorro, presupuesto."""
     total_g = int(gastos["monto"].sum()) if not gastos.empty else 0
     total_i = int(ingresos["monto"].sum()) if not ingresos.empty else 0
     if not total_g and not total_i:
-        return ("### Aún no hay movimientos este mes\n"
-                "Registra tus gastos o ingresos en la pestaña **📝 Registrar**.")
+        return ('<div class="pf-panel pf-empty"><b>Aún no hay movimientos este mes</b>'
+                '<span>Registra tus gastos o ingresos en la pestaña <b style="display:inline">Registrar</b> '
+                'y aquí verás tu resumen.</span></div>')
 
-    lineas = []
+    n_g, n_i = len(gastos), len(ingresos)
     if total_i:
         balance = total_i - total_g
         ahorro = balance / total_i
         if ahorro >= 0.2:
-            nota = "🏆 ¡Excelente! Estás ahorrando más del 20 %"
+            estado = _pill("pf-good", "✓", "Excelente")
         elif ahorro >= 0.1:
-            nota = "👍 Bien: estás ahorrando entre el 10 y el 20 %"
+            estado = _pill("pf-good", "✓", "Saludable")
         elif ahorro >= 0:
-            nota = "⚠️ Ojo: estás ahorrando menos del 10 %"
+            estado = _pill("pf-warn", "!", "Por debajo del 10 %")
         else:
-            nota = "🚨 Estás gastando más de lo que te entra"
-        lineas.append(f"## Balance del mes: {pesos(balance)}")
-        lineas.append(f"💵 Ingresos: **{pesos(total_i)}** · 💸 Gastos: **{pesos(total_g)}** · "
-                      f"Ahorro: **{ahorro:.0%}** — {nota}")
+            estado = _pill("pf-crit", "✕", "Gastas más de lo que entra")
+        kpis = [
+            _kpi("Ingresos", pesos(total_i), f"{n_i} registro{'s' * (n_i != 1)}"),
+            _kpi("Gastos", pesos(total_g), f"{n_g} registro{'s' * (n_g != 1)}"),
+            _kpi("Balance", pesos(balance), "Ingresos menos gastos"),
+            _kpi("Tasa de ahorro", f"{ahorro:.0%}", estado),
+        ]
     else:
-        lineas.append(f"## Gastos del mes: {pesos(total_g)}")
-        lineas.append("<small>💡 Registra tus ingresos (ej: *“me pagaron 1,2 millones”*) para ver tu balance "
-                      "y cuánto ahorras.</small>")
+        kpis = [
+            _kpi("Ingresos", "—", "Sin ingresos registrados"),
+            _kpi("Gastos", pesos(total_g), f"{n_g} registro{'s' * (n_g != 1)}"),
+            _kpi("Balance", "—", "Registra tus ingresos para verlo"),
+            _kpi("Tasa de ahorro", "—", _pill("pf-neutral", "i", "Falta registrar ingresos")),
+        ]
+    html = f'<div class="pf-kpis">{"".join(kpis)}</div>'
+
+    if presupuesto and presupuesto > 0:
+        uso = total_g / presupuesto
+        if uso >= 1:
+            clase, estado = "pf-crit", _pill("pf-crit", "✕", f"Te pasaste por {pesos(total_g - presupuesto)}")
+        elif uso >= 0.8:
+            clase, estado = "pf-warn", _pill("pf-warn", "!", f"Te quedan {pesos(presupuesto - total_g)}")
+        else:
+            clase, estado = "pf-good", _pill("pf-good", "✓", f"Te quedan {pesos(presupuesto - total_g)}")
+        html += (f'<div class="pf-panel"><div class="pf-budget-head"><span><b>Presupuesto de gastos</b></span>'
+                 f'<span>{pesos(total_g)} de {pesos(presupuesto)} · <b>{uso:.0%}</b></span></div>'
+                 f'<div class="pf-track" role="progressbar" aria-valuenow="{min(uso, 1) * 100:.0f}" '
+                 f'aria-valuemin="0" aria-valuemax="100"><div class="pf-fill {clase}" '
+                 f'style="width:{min(uso, 1) * 100:.1f}%"></div></div>'
+                 f'<div class="pf-budget-foot">{estado}</div></div>')
 
     if total_g:
         dias = max(1, gastos["fecha"].nunique())
         top = gastos.groupby("categoria")["monto"].sum().sort_values(ascending=False)
-        lineas.append(f"**{len(gastos)}** gastos · Promedio por día con gastos: **{pesos(total_g / dias)}** · "
-                      f"Donde más gastas: **{top.index[0]}** ({pesos(top.iloc[0])}, {top.iloc[0] / total_g:.0%})")
+        html += (f'<div class="pf-panel pf-insights">'
+                 f'<span>Donde más gastas: <b>{top.index[0]}</b> · {pesos(top.iloc[0])} ({top.iloc[0] / total_g:.0%})</span>'
+                 f'<span>Promedio por día con gastos: <b>{pesos(total_g / dias)}</b></span></div>')
+    return html
 
-    if presupuesto and presupuesto > 0:
-        uso = total_g / presupuesto
-        barra = "🟩" * min(10, int(uso * 10)) + "⬜" * max(0, 10 - int(uso * 10))
-        if uso >= 1:
-            estado = f"🚨 Te pasaste por {pesos(total_g - presupuesto)}"
-        elif uso >= 0.8:
-            estado = f"⚠️ Ojo: te quedan solo {pesos(presupuesto - total_g)}"
-        else:
-            estado = f"✅ Vas bien: te quedan {pesos(presupuesto - total_g)}"
-        lineas.append(f"**Presupuesto de gastos {pesos(presupuesto)}:** {barra} {uso:.0%} — {estado}")
-    return "\n\n".join(lineas)
+
+def _estilo_grafica(fig, titulo: str):
+    from estilos import FUENTE, TINTA, TINTA_3
+
+    fig.update_layout(
+        title=dict(text=titulo, x=0, xanchor="left", font=dict(size=15, color=TINTA, family=FUENTE)),
+        font=dict(family=FUENTE, size=12.5, color=TINTA_3),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        margin=dict(l=8, r=16, t=48, b=8), height=340, showlegend=False, bargap=0.35,
+        hoverlabel=dict(bgcolor="#ffffff", bordercolor="#e2e8f0", font=dict(family=FUENTE, color=TINTA, size=13)),
+    )
+    fig.update_xaxes(showline=False, zeroline=False, gridcolor="#e7e7e7", title=None, tickfont=dict(color=TINTA_3))
+    fig.update_yaxes(showline=False, zeroline=False, gridcolor="#e7e7e7", title=None, tickfont=dict(color=TINTA_3))
+    return fig
 
 
 def grafica_categorias(df: pd.DataFrame):
     if df.empty:
         return None
+    from estilos import SERIE, TINTA_2
+
     datos = df.groupby("categoria", as_index=False)["monto"].sum().sort_values("monto")
+    total = datos["monto"].sum()
     datos["texto"] = datos["monto"].map(pesos)
+    datos["pct"] = (datos["monto"] / total).map(lambda x: f"{x:.0%}")
     fig = px.bar(datos, x="monto", y="categoria", orientation="h", text="texto",
-                 color="categoria", color_discrete_map=COLORES,
-                 labels={"monto": "Pesos", "categoria": ""}, title="¿En qué se va la plata?")
-    fig.update_layout(showlegend=False, margin=dict(l=10, r=10, t=50, b=10), height=360)
-    fig.update_traces(textposition="outside", cliponaxis=False)
+                 custom_data=["texto", "pct"])
+    fig.update_traces(marker_color=SERIE, marker_cornerradius=4, textposition="outside", cliponaxis=False,
+                      textfont=dict(color=TINTA_2, size=12),
+                      hovertemplate="<b>%{y}</b><br>%{customdata[0]} · %{customdata[1]} del total<extra></extra>")
+    fig = _estilo_grafica(fig, "Gastos por categoría")
+    fig.update_xaxes(showticklabels=False, showgrid=False, range=[0, datos["monto"].max() * 1.25])
+    fig.update_yaxes(showgrid=False, ticksuffix="  ")
     return fig
 
 
 def grafica_dias(df: pd.DataFrame):
     if df.empty:
         return None
-    datos = df.groupby(["fecha", "categoria"], as_index=False)["monto"].sum()
-    fig = px.bar(datos, x="fecha", y="monto", color="categoria", color_discrete_map=COLORES,
-                 labels={"monto": "Pesos", "fecha": "", "categoria": "Categoría"},
-                 title="Gastos por día")
-    fig.update_layout(margin=dict(l=10, r=10, t=50, b=10), height=360, bargap=0.2)
+    from estilos import SERIE
+
+    datos = df.groupby("fecha", as_index=False)["monto"].sum()
+    datos["texto"] = datos["monto"].map(pesos)
+    fig = px.bar(datos, x="fecha", y="monto", custom_data=["texto"])
+    fig.update_traces(marker_color=SERIE, marker_cornerradius=4,
+                      hovertemplate="<b>%{x|%d %b}</b><br>%{customdata[0]}<extra></extra>")
+    fig = _estilo_grafica(fig, "Gastos por día")
+    fig.update_xaxes(showgrid=False, tickformat="%d %b")
+    fig.update_yaxes(tickprefix="$", tickformat=",.0f", separatethousands=True)
+    fig.update_layout(separators=",.")
     return fig
 
 

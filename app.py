@@ -10,6 +10,7 @@ Ejecutar:  python app.py   y abrir http://127.0.0.1:7860
 from __future__ import annotations
 
 import functools
+import html
 import os
 from datetime import date, datetime
 
@@ -17,6 +18,7 @@ import gradio as gr
 import pandas as pd
 
 import db
+import estilos
 import finanzas as fz
 import ia
 from prompts import CATEGORIAS, CATEGORIAS_INGRESO
@@ -25,19 +27,13 @@ ESTADO_INICIAL = {"gastos": [], "ingresos": [], "presupuesto": 0}
 COLUMNAS_TABLA = ["Tipo", "Fecha", "Descripción", "Categoría", "Monto"]
 SECRETO = os.getenv("APP_SECRET") or "parcero-financiero-clase-ia"
 
-AVISO = (
-    "<small>⚠️ Herramienta educativa creada para la clase de IA. No reemplaza la asesoría de un "
-    "profesional financiero.</small>"
-)
-
-
 # ============================================================ utilidades ===
 
 def etiqueta_modelo(modelo: ia.Modelo, fallos: list[str]) -> str:
-    texto = f"🤖 Respondió: **{modelo.etiqueta}**"
+    texto = f"Respondió: {modelo.etiqueta}"
     if fallos:
-        texto += f" · usado como respaldo (fallaron: {', '.join(fallos)})"
-    return texto
+        texto += f" · modelo de respaldo (fallaron: {', '.join(fallos)})"
+    return f'<span class="pf-modelo">{texto}</span>'
 
 
 def _estado(estado) -> dict:
@@ -80,8 +76,9 @@ def manejar_nube(funcion):
         try:
             return funcion(*args)
         except db.SesionVencida as error:
-            return {sesion_c: {}, pantalla_login: gr.Column(visible=True),
-                    pantalla_app: gr.Column(visible=False), login_msg: f"⚠️ {error}"}
+            return {sesion_c: {}, pantalla_login: gr.Row(visible=True),
+                    pantalla_app: gr.Column(visible=False), login_msg: f"⚠️ {error}",
+                    cabecera_c: "", btn_salir: gr.Button(visible=False)}
         except db.ErrorNube as error:
             gr.Warning(str(error))
             return {}
@@ -95,8 +92,8 @@ def vista(estado, sesion, mes=None) -> dict:
     """Calcula TODO lo que se ve en pantalla según el modo y los datos."""
     estado, sesion = _estado(estado), _sesion(sesion)
     if sesion.get("modo") not in ("nube", "invitado"):
-        return {sesion_c: sesion, pantalla_login: gr.Column(visible=True),
-                pantalla_app: gr.Column(visible=False)}
+        return {sesion_c: sesion, pantalla_login: gr.Row(visible=True),
+                pantalla_app: gr.Column(visible=False), cabecera_c: "", btn_salir: gr.Button(visible=False)}
 
     gastos, ingresos, presupuesto, sesion = leer(estado, sesion)
     meses = fz.meses_disponibles(gastos, ingresos)
@@ -105,22 +102,24 @@ def vista(estado, sesion, mes=None) -> dict:
     csv = fz.exportar_csv(gastos, ingresos)
 
     if en_nube(sesion):
-        cabecera = f"☁️ Conectado como **{sesion['email']}** · tus datos se guardan en la nube"
-        boton_salir = "🚪 Cerrar sesión"
+        cabecera = ('<div class="pf-user-chip" title="Tus datos se guardan en la nube">'
+                    f'<span class="pf-dot"></span><b>{html.escape(sesion["email"])}</b></div>')
+        boton_salir = "Cerrar sesión"
         pendientes_invitado = len(estado["gastos"]) + len(estado["ingresos"])
     else:
-        cabecera = "👤 **Modo invitado** · tus datos se guardan solo en este navegador"
-        boton_salir = "🔑 Entrar / crear cuenta" if db.disponible() else ""
+        cabecera = ('<div class="pf-user-chip" title="Tus datos se guardan solo en este navegador">'
+                    '<span class="pf-dot guest"></span><b>Modo invitado</b> · datos en este navegador</div>')
+        boton_salir = "Entrar o crear cuenta" if db.disponible() else ""
         pendientes_invitado = 0
 
     return {
         sesion_c: sesion,
-        pantalla_login: gr.Column(visible=False),
+        pantalla_login: gr.Row(visible=False),
         pantalla_app: gr.Column(visible=True),
         login_msg: "",
         cabecera_c: cabecera,
         btn_salir: gr.Button(value=boton_salir or "-", visible=bool(boton_salir)),
-        btn_migrar: gr.Button(value=f"⬆️ Subir a mi cuenta {pendientes_invitado} movimiento(s) del modo invitado",
+        btn_migrar: gr.Button(value=f"Subir a mi cuenta {pendientes_invitado} movimiento(s) del modo invitado",
                               visible=pendientes_invitado > 0),
         mes_c: gr.Dropdown(choices=[(fz.nombre_mes(m), m) for m in meses], value=mes),
         presupuesto_c: presupuesto or None,
@@ -211,14 +210,14 @@ def analizar(texto, imagen):
     except ia.SinRespuesta:
         msg = "😓 El Parcero está ocupado en este momento. Intenta en un minuto"
         msg += ", o escribe el gasto en texto." if imagen else "."
-        return _tabla_vacia(), msg, gr.Button(visible=False)
+        return _tabla_vacia(), msg, gr.Column(visible=False)
     except Exception as error:  # p. ej. archivo que no es imagen
-        return _tabla_vacia(), f"😓 No pude procesar eso: {error}", gr.Button(visible=False)
+        return _tabla_vacia(), f"😓 No pude procesar eso: {error}", gr.Column(visible=False)
 
     if not movimientos:
         return (_tabla_vacia(),
                 "🤔 No encontré ningún gasto ni ingreso ahí. Prueba algo como *“almuerzo 18 mil”*.\n\n"
-                + etiqueta_modelo(modelo, fallos), gr.Button(visible=False))
+                + etiqueta_modelo(modelo, fallos), gr.Column(visible=False))
     tabla_nueva = pd.DataFrame(
         [[m["tipo"].capitalize(), m["fecha"], m["descripcion"], m["categoria"], m["monto"]] for m in movimientos],
         columns=COLUMNAS_TABLA,
@@ -233,7 +232,7 @@ def analizar(texto, imagen):
     mensaje = (f"✅ Encontré {' y '.join(partes)}. Revisa y corrige la tabla si algo quedó mal "
                "(también puedes cambiar el **Tipo**), y luego dale **Guardar**.\n\n"
                + etiqueta_modelo(modelo, fallos))
-    return tabla_nueva, mensaje, gr.Button(visible=True)
+    return tabla_nueva, mensaje, gr.Column(visible=True)
 
 
 @manejar_nube
@@ -255,7 +254,7 @@ def guardar(pendientes, estado, sesion):
     gr.Info(f"Guardado: {len(nuevos)} movimiento(s) 💾")
     return vista(estado, sesion, nuevos[-1]["fecha"][:7]) | {
         estado_c: estado, texto: "", imagen: None, info: "",
-        pendientes_c: _tabla_vacia(), btn_guardar: gr.Button(visible=False),
+        pendientes_c: _tabla_vacia(), bloque_revision: gr.Column(visible=False),
     }
 
 
@@ -319,7 +318,7 @@ def consejos(estado, sesion, mes):
     else:
         try:
             respuesta, modelo, fallos = ia.dar_consejos(fz.resumen_para_ia(gastos, ingresos, mes, presupuesto))
-            texto_salida = respuesta + "\n\n---\n" + etiqueta_modelo(modelo, fallos)
+            texto_salida = respuesta + "\n\n" + etiqueta_modelo(modelo, fallos)
         except ia.SinRespuesta:
             texto_salida = "😓 El Parcero está ocupado en este momento. Intenta en un minuto."
     return {salida_consejos: texto_salida, sesion_c: sesion}
@@ -362,7 +361,7 @@ def evaluar_compra(producto, precio, ingreso, horas, motivo, estado, sesion):
         lineas.append(f"Este mes lleva gastado {fz.pesos(gastado)} (sin presupuesto definido)")
     try:
         respuesta, modelo, fallos = ia.lo_compro("\n".join(lineas))
-        texto_salida = respuesta + "\n\n---\n" + etiqueta_modelo(modelo, fallos)
+        texto_salida = respuesta + "\n\n" + etiqueta_modelo(modelo, fallos)
     except ia.SinRespuesta:
         texto_salida = "😓 El Parcero está ocupado en este momento. Intenta en un minuto."
     return {salida_compra: texto_salida, sesion_c: sesion}
@@ -370,57 +369,57 @@ def evaluar_compra(producto, precio, ingreso, horas, motivo, estado, sesion):
 
 # ============================================================= interfaz ===
 
-TEMA = gr.themes.Soft(primary_hue="emerald", secondary_hue="amber")
-CSS = """
-#titulo h1 {margin-bottom: 0}
-#titulo p {margin-top: 4px; opacity: .8}
-#cabecera {align-items: center}
-"""
+def seccion(titulo: str, texto: str = ""):
+    sub = f"<p>{texto}</p>" if texto else ""
+    return gr.HTML(f'<div class="pf-section"><h3>{titulo}</h3>{sub}</div>')
+
 
 with gr.Blocks(title="Parcero Financiero") as demo:
     estado_c = gr.BrowserState(ESTADO_INICIAL, storage_key="parcero_financiero", secret=SECRETO)
     sesion_c = gr.BrowserState({}, storage_key="parcero_sesion", secret=SECRETO)
 
-    gr.Markdown("# 🧾💰 Parcero Financiero\nTu parcero con IA para saber en qué se te va la plata y ahorrar más.",
-                elem_id="titulo")
+    # ------------------------------------------------ encabezado
+    with gr.Row(elem_id="pf-header", equal_height=True):
+        gr.HTML(estilos.MARCA_HTML, scale=3, min_width=300)
+        cabecera_c = gr.HTML(elem_id="pf-user", scale=3)
+        btn_salir = gr.Button("Cerrar sesión", size="sm", variant="secondary", scale=0, min_width=150,
+                              visible=False, elem_id="pf-salir")
 
     # ------------------------------------------------ pantalla de inicio
-    with gr.Column(visible=False) as pantalla_login:
-        with gr.Row():
-            gr.Column(scale=1, min_width=0)
-            with gr.Column(scale=2):
-                gr.Markdown("### Bienvenido 👋\nCrea una cuenta para guardar tus gastos e ingresos en la nube y "
-                            "verlos desde cualquier dispositivo, o prueba sin registrarte.")
-                with gr.Tabs():
-                    with gr.Tab("🔑 Entrar"):
-                        email_in = gr.Textbox(label="Correo", type="email")
-                        clave_in = gr.Textbox(label="Contraseña", type="password")
-                        btn_entrar = gr.Button("Entrar", variant="primary")
-                    with gr.Tab("✨ Crear cuenta"):
-                        email_nuevo = gr.Textbox(label="Correo", type="email")
-                        clave_nueva = gr.Textbox(label="Contraseña (mínimo 6 caracteres)", type="password")
-                        clave_nueva2 = gr.Textbox(label="Repite la contraseña", type="password")
-                        btn_registro = gr.Button("Crear cuenta", variant="primary")
-                login_msg = gr.Markdown()
-                gr.Markdown("---")
-                btn_invitado = gr.Button("👤 Continuar como invitado (sin cuenta)")
-                gr.Markdown("<small>En modo invitado tus datos se guardan solo en este navegador.</small>")
-            gr.Column(scale=1, min_width=0)
+    with gr.Row(visible=False, elem_id="pf-login") as pantalla_login:
+        with gr.Column(scale=6):
+            gr.HTML(estilos.HERO_HTML)
+        with gr.Column(scale=5, elem_id="pf-login-card"):
+            gr.HTML('<div class="pf-card-title">Bienvenido</div>'
+                    '<div class="pf-card-sub">Entra a tu cuenta para ver tus finanzas desde cualquier dispositivo.</div>')
+            with gr.Tabs():
+                with gr.Tab("Entrar"):
+                    email_in = gr.Textbox(label="Correo electrónico", type="email", placeholder="tu@correo.com")
+                    clave_in = gr.Textbox(label="Contraseña", type="password", placeholder="••••••••")
+                    btn_entrar = gr.Button("Entrar", variant="primary")
+                with gr.Tab("Crear cuenta"):
+                    email_nuevo = gr.Textbox(label="Correo electrónico", type="email", placeholder="tu@correo.com")
+                    clave_nueva = gr.Textbox(label="Contraseña", type="password", placeholder="Mínimo 6 caracteres")
+                    clave_nueva2 = gr.Textbox(label="Confirma la contraseña", type="password")
+                    btn_registro = gr.Button("Crear cuenta", variant="primary")
+            login_msg = gr.Markdown()
+            gr.HTML('<div class="pf-sep">o</div>')
+            btn_invitado = gr.Button("Continuar sin cuenta", variant="secondary")
+            gr.HTML('<div class="pf-nota">En modo invitado tus datos se guardan solo en este navegador.</div>')
 
     # ------------------------------------------------ aplicación
     with gr.Column(visible=False) as pantalla_app:
-        with gr.Row(elem_id="cabecera"):
-            cabecera_c = gr.Markdown(scale=4)
-            btn_salir = gr.Button("🚪 Cerrar sesión", size="sm", scale=1)
         btn_migrar = gr.Button(visible=False, variant="secondary")
 
-        with gr.Tabs():
-            with gr.Tab("📝 Registrar"):
-                with gr.Row():
+        with gr.Tabs(elem_id="pf-tabs"):
+            with gr.Tab("Registrar"):
+                seccion("Registra tus movimientos",
+                        "Escribe tus gastos o ingresos con tus palabras, o sube la foto de un recibo. "
+                        "La IA los organiza y tú los revisas antes de guardar.")
+                with gr.Row(equal_height=True):
                     with gr.Column(scale=3):
-                        texto = gr.Textbox(label="Escribe tus gastos o ingresos como le hablarías a un amigo",
-                                           placeholder="Ej: me pagaron 1,2 millones, almuerzo 18 mil y bus 2.950",
-                                           lines=3)
+                        texto = gr.Textbox(label="¿Qué gastaste o recibiste?", lines=4,
+                                           placeholder="Ej: me pagaron 1,2 millones, almuerzo 18 mil y bus 2.950")
                         gr.Examples(
                             examples=[
                                 "almuerzo 18 mil y bus 2.950",
@@ -428,61 +427,65 @@ with gr.Blocks(title="Parcero Financiero") as demo:
                                 "mi mamá me dio la mesada de 300 mil y pagué Netflix 26.900",
                                 "vendí unos tenis en 80 mil y compré fotocopias por 3.500",
                             ],
-                            inputs=texto, label="Ejemplos",
+                            inputs=texto, label="Prueba con un ejemplo",
                         )
                     with gr.Column(scale=2):
-                        imagen = gr.Image(label="…o sube la foto de un recibo", type="filepath",
-                                          sources=["upload", "webcam", "clipboard"], height=220)
-                btn_analizar = gr.Button("🔍 Analizar con IA", variant="primary")
+                        imagen = gr.Image(label="Foto del recibo (opcional)", type="filepath",
+                                          sources=["upload", "webcam", "clipboard"], height=236)
+                btn_analizar = gr.Button("Analizar con IA", variant="primary", size="lg")
                 info = gr.Markdown()
-                pendientes_c = gr.Dataframe(
-                    headers=COLUMNAS_TABLA, datatype=["str", "str", "str", "str", "number"],
-                    interactive=True, label="Revisa antes de guardar (puedes editar cualquier celda)",
-                )
-                gr.Markdown(f"<small>**Tipo:** Gasto o Ingreso · **Categorías de gasto:** {', '.join(CATEGORIAS)} · "
-                            f"**Categorías de ingreso:** {', '.join(CATEGORIAS_INGRESO)}</small>")
-                btn_guardar = gr.Button("💾 Guardar", variant="primary", visible=False)
+                with gr.Column(visible=False) as bloque_revision:  # se muestra después de analizar
+                    pendientes_c = gr.Dataframe(
+                        headers=COLUMNAS_TABLA, datatype=["str", "str", "str", "str", "number"],
+                        interactive=True, label="Revisión: puedes editar cualquier celda antes de guardar",
+                    )
+                    gr.HTML(f'<div class="pf-hint"><b>Tipo:</b> Gasto o Ingreso · <b>Gastos:</b> '
+                            f'{", ".join(CATEGORIAS)} · <b>Ingresos:</b> {", ".join(CATEGORIAS_INGRESO)}</div>')
+                    boton_guardar = gr.Button("Guardar movimientos", variant="primary")
 
-            with gr.Tab("📊 Mi resumen"):
-                with gr.Row():
+            with gr.Tab("Resumen"):
+                with gr.Row(elem_id="pf-toolbar"):
                     mes_c = gr.Dropdown(label="Mes", choices=[], scale=2)
                     presupuesto_c = gr.Number(label="Presupuesto mensual de gastos (COP)", precision=0,
                                               minimum=0, scale=2)
-                    btn_presupuesto = gr.Button("🎯 Guardar presupuesto", scale=1)
-                tarjetas = gr.Markdown()
-                with gr.Row():
-                    graf_cat = gr.Plot(show_label=False)
-                    graf_dias = gr.Plot(show_label=False)
-                tabla = gr.Dataframe(label="💸 Gastos del mes", interactive=False)
-                tabla_ingresos = gr.Dataframe(label="💵 Ingresos del mes", interactive=False, visible=False)
-                with gr.Row():
-                    btn_deshacer = gr.Button("↩️ Eliminar último movimiento")
-                    btn_borrar = gr.Button("🗑️ Borrar todo", variant="stop")
-                    btn_confirmar = gr.Button("⚠️ Sí, borrar TODOS mis gastos e ingresos", variant="stop",
+                    btn_presupuesto = gr.Button("Guardar presupuesto", variant="secondary", scale=0,
+                                                min_width=190, elem_id="pf-btn-presupuesto")
+                tarjetas = gr.HTML(elem_id="pf-tarjetas")
+                with gr.Row(equal_height=True):
+                    graf_cat = gr.Plot(show_label=False, min_width=380)
+                    graf_dias = gr.Plot(show_label=False, min_width=380)
+                tabla = gr.Dataframe(label="Gastos del mes", interactive=False)
+                tabla_ingresos = gr.Dataframe(label="Ingresos del mes", interactive=False, visible=False)
+                with gr.Row(elem_id="pf-acciones"):
+                    btn_csv = gr.DownloadButton("Descargar CSV", visible=False, variant="secondary", size="sm")
+                    btn_deshacer = gr.Button("Eliminar último movimiento", variant="secondary", size="sm")
+                    btn_borrar = gr.Button("Borrar todo", variant="stop", size="sm")
+                    btn_confirmar = gr.Button("Confirmar: borrar todos mis datos", variant="stop", size="sm",
                                               visible=False)
-                    btn_csv = gr.DownloadButton("⬇️ Descargar CSV (Excel)", visible=False)
 
-            with gr.Tab("💡 Consejos"):
-                gr.Markdown("El Parcero analiza tus gastos e ingresos del mes seleccionado en **📊 Mi resumen** "
-                            "y te da consejos y un reto de ahorro.")
-                btn_consejos = gr.Button("💡 Dame consejos, parce", variant="primary")
-                salida_consejos = gr.Markdown()
+            with gr.Tab("Consejos"):
+                seccion("Consejos personalizados",
+                        "El Parcero analiza tus gastos e ingresos del mes seleccionado en Resumen "
+                        "y te propone cómo ahorrar, con un reto para esta semana.")
+                btn_consejos = gr.Button("Generar consejos", variant="primary")
+                salida_consejos = gr.Markdown(elem_classes="pf-output")
 
-            with gr.Tab("🤔 ¿Lo compro o no?"):
-                gr.Markdown("Antes de comprar por impulso, pregúntale al Parcero.")
+            with gr.Tab("¿Lo compro?"):
+                seccion("¿Lo compro o no?",
+                        "Antes de una compra por impulso, pídele una segunda opinión al Parcero.")
                 with gr.Row():
-                    producto = gr.Textbox(label="¿Qué quieres comprar?", placeholder="Ej: tenis Nike")
-                    precio = gr.Number(label="Precio (COP)", precision=0, minimum=0)
+                    producto = gr.Textbox(label="¿Qué quieres comprar?", placeholder="Ej: tenis Nike", scale=3)
+                    precio = gr.Number(label="Precio (COP)", precision=0, minimum=0, scale=2)
                 with gr.Row():
-                    ingreso = gr.Number(label="Tu ingreso mensual (opcional: si lo dejas vacío uso los "
-                                              "ingresos que registraste este mes)", precision=0, minimum=0)
-                    horas = gr.Number(label="Horas que trabajas por semana (opcional)", precision=0, minimum=0)
+                    ingreso = gr.Number(label="Ingreso mensual (opcional)", precision=0, minimum=0,
+                                        info="Si lo dejas vacío, uso los ingresos que registraste este mes.")
+                    horas = gr.Number(label="Horas de trabajo por semana (opcional)", precision=0, minimum=0)
                 motivo = gr.Textbox(label="¿Por qué lo quieres? (opcional)",
                                     placeholder="Ej: los míos están rotos / los vi en Instagram")
-                btn_compra = gr.Button("🤔 ¿Lo compro?", variant="primary")
-                salida_compra = gr.Markdown()
+                btn_compra = gr.Button("Evaluar compra", variant="primary")
+                salida_compra = gr.Markdown(elem_classes="pf-output")
 
-    gr.Markdown(AVISO)
+    gr.HTML(estilos.PIE_HTML)
 
     # ------------------------------------------------ eventos
     VISTA = [sesion_c, pantalla_login, pantalla_app, login_msg, cabecera_c, btn_salir, btn_migrar,
@@ -499,10 +502,10 @@ with gr.Blocks(title="Parcero Financiero") as demo:
     btn_salir.click(salir, [estado_c, sesion_c], VISTA)
     btn_migrar.click(migrar, [estado_c, sesion_c, mes_c], VISTA + [estado_c])
 
-    btn_analizar.click(analizar, [texto, imagen], [pendientes_c, info, btn_guardar])
-    texto.submit(analizar, [texto, imagen], [pendientes_c, info, btn_guardar])
-    btn_guardar.click(guardar, [pendientes_c, estado_c, sesion_c],
-                      VISTA + [estado_c, texto, imagen, info, pendientes_c, btn_guardar])
+    btn_analizar.click(analizar, [texto, imagen], [pendientes_c, info, bloque_revision])
+    texto.submit(analizar, [texto, imagen], [pendientes_c, info, bloque_revision])
+    boton_guardar.click(guardar, [pendientes_c, estado_c, sesion_c],
+                      VISTA + [estado_c, texto, imagen, info, pendientes_c, bloque_revision])
 
     btn_presupuesto.click(guardar_presupuesto, [presupuesto_c, estado_c, sesion_c, mes_c], VISTA + [estado_c])
     btn_deshacer.click(deshacer_ultimo, [estado_c, sesion_c, mes_c], VISTA + [estado_c])
@@ -517,6 +520,6 @@ with gr.Blocks(title="Parcero Financiero") as demo:
 if __name__ == "__main__":
     # En un servidor (Render) llega la variable PORT y hay que escuchar en todas las interfaces.
     en_servidor = "PORT" in os.environ
-    demo.launch(theme=TEMA, css=CSS,
+    demo.launch(theme=estilos.TEMA, css=estilos.CSS, head=estilos.HEAD, footer_links=[],
                 server_name="0.0.0.0" if en_servidor else "127.0.0.1",
                 server_port=int(os.getenv("PORT", "7860")))
