@@ -42,7 +42,7 @@ Python 3.12 · Gradio · google-genai · openai (para Groq/OpenRouter) · pandas
 | 4. Extras | ¿Lo compro o no?, presupuesto, exportar | ✅ |
 | 4c. Ingresos | Registrar ingresos, balance y % de ahorro; tabla `ingresos` en Supabase | ✅ probado con el proyecto real |
 | 4b. Base de datos | Supabase: cuentas, gastos en la nube, RLS + modo invitado | ✅ probado con el proyecto real |
-| 5. Publicación | Hugging Face Spaces | ⏳ |
+| 5. Publicación | Render (gratis; HF Spaces ahora exige PRO para Gradio) | 🔄 |
 | 6. Entrega | README, capturas, demo | ⏳ |
 
 ## Riesgos

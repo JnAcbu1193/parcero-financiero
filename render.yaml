@@ -1,0 +1,27 @@
+# Configuración para publicar en Render (render.com) con el plan gratuito.
+# En Render: New → Blueprint → elegir este repositorio.
+services:
+  - type: web
+    name: parcero-financiero
+    runtime: python
+    plan: free
+    region: virginia
+    buildCommand: pip install -r requirements.txt
+    startCommand: python app.py
+    healthCheckPath: /
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.2
+      # Las claves NO van aquí: Render las pide al crear el servicio (sync: false).
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: APP_SECRET
+        sync: false

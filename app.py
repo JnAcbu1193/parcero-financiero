@@ -515,4 +515,8 @@ with gr.Blocks(title="Parcero Financiero") as demo:
 
 
 if __name__ == "__main__":
-    demo.launch(theme=TEMA, css=CSS)
+    # En un servidor (Render) llega la variable PORT y hay que escuchar en todas las interfaces.
+    en_servidor = "PORT" in os.environ
+    demo.launch(theme=TEMA, css=CSS,
+                server_name="0.0.0.0" if en_servidor else "127.0.0.1",
+                server_port=int(os.getenv("PORT", "7860")))

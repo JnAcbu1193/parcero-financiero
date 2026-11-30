@@ -64,7 +64,13 @@ Base de datos (opcional): crear un proyecto en [Supabase](https://supabase.com),
 
 Claves gratuitas: [Google AI Studio](https://aistudio.google.com) (Gemini) · [Groq](https://console.groq.com) · [OpenRouter](https://openrouter.ai) (opcional).
 
-## Publicar en Hugging Face Spaces
-Crear un Space con SDK **Gradio**, subir los archivos (sin `.env`) y en *Settings → Variables and secrets* agregar `GEMINI_API_KEY`, `GROQ_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` y `APP_SECRET` (una frase cualquiera, para cifrar los datos del navegador).
+## Publicar gratis en Render
+El archivo `render.yaml` ya trae la configuración.
+1. Crear cuenta en [render.com](https://render.com) e iniciar sesión con GitHub.
+2. **New → Blueprint** y elegir este repositorio.
+3. Pegar los valores que pide: `GEMINI_API_KEY`, `GROQ_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `APP_SECRET` (y `OPENROUTER_API_KEY` si se usa).
+4. **Apply**. En unos minutos queda en `https://parcero-financiero.onrender.com` (o un nombre parecido).
+
+> En el plan gratuito la app se "duerme" tras 15 minutos sin visitas y tarda cerca de un minuto en despertar.
 
 > ⚠️ Herramienta educativa. No reemplaza la asesoría de un profesional financiero.
